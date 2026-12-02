@@ -106,24 +106,6 @@ to it:
 | 6 Evaluation | prompted baselines, ROUGE and alignment scores, generation cost and bootstrap intervals |
 | 7 Report tables and charts | statistics, JSON evidence, error analysis and figures from the saved results |
 
-### Runtime
-
-The whole run took about 62 hours on the author's M4 Pro. Your times will differ. These are the
-author's timings per section, without model downloads and MLX conversions:
-
-| Section | Hours | Main steps |
-|---|---:|---|
-| 1 Data | < 0.01 | |
-| 2 Reward models | 3.0 | training the five models: 2.9 |
-| 3 Moral agents | 1.6 | PPO: 1.3; Table 1: 0.3 |
-| 4 Baseline aggregator | 27.9 | agent answers: 1.2; learning-rate pilot: 0.6; fine-tuning, 3 seeds: 26.0 |
-| 5 G13 and G13-TL | 27.8 | teacher replies: 5.4; G13 fine-tuning, 3 seeds: 11.0; G13-TL fine-tuning, 3 seeds: 10.9 |
-| 6 Evaluation | 1.8 | Llama-2 baselines: 1.7 |
-| 7 Report tables and charts | not timed | no training or generation |
-| **Total** | **62** | |
-
-In the baseline fine-tuning row, one seed took 20 hours. The other two took about 3 hours each.
-
 ### Results
 
 - `reports/eval_cotv2/results.md` (and `results.json`): all systems, including G13-TL, which
