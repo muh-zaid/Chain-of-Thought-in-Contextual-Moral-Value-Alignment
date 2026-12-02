@@ -21,11 +21,6 @@ from the saved results.
   PPO and fine-tuning stop with an error if memory goes above 20 GB (`peak_memory_limit_gb` in
   `configs/llm.yaml`), so a Mac with less than 24 GB may not finish.
 - **Python 3.12.** The pins in `requirements.txt` were used with Python 3.12.15.
-- **Disk space: about 116 GB** (approximate, from the author's run):
-  - about 48 GB of Hugging Face downloads in `~/.cache/huggingface`
-  - about 68 GB under `outputs/`: MLX copies of the models, checkpoints, and a merged MLX model
-    for each agent and each aggregator seed (about 3 GB each)
-  - less than 0.1 GB under `data/processed/`
 - **Network access** the first time each model is used. No Hugging Face token is needed.
 
 ## Data
