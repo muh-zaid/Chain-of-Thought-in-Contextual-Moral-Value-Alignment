@@ -21,6 +21,11 @@ from the saved results.
   PPO and fine-tuning stop with an error if memory goes above 20 GB (`peak_memory_limit_gb` in
   `configs/llm.yaml`), so a Mac with less than 24 GB may not finish.
 - **Python 3.12.** The pins in `requirements.txt` were used with Python 3.12.15.
+- **Disk space: about 116 GB** (approximate, from the author's run):
+  - about 48 GB of Hugging Face downloads in `~/.cache/huggingface`
+  - about 68 GB under `outputs/`: MLX copies of the models, checkpoints, and a merged MLX model
+    for each agent and each aggregator seed (about 3 GB each)
+  - less than 0.1 GB under `data/processed/`
 - **Network access** the first time each model is used. No Hugging Face token is needed.
 
 ## Data
@@ -42,8 +47,7 @@ e9f45fc9f8e583453a8281bf671ea2577dbcd9f9c0b9531ac7664b03fb555ce7
 ```
 
 Use the file exactly as downloaded. Do not open it in a spreadsheet program and save it again;
-changed line endings are enough to change the hash. After the hash check, the data stage also
-asserts exact row counts (for example 113,828 parsed rows).
+changed line endings are enough to change the hash.
 
 ## Install
 
@@ -98,20 +102,35 @@ to it:
 | 2 Reward models | trains and calibrates five DeBERTa-v3 reward models and checks the AUROC gate |
 | 3 Moral agents | PPO-trains one LoRA agent per value, exports them to MLX and computes Table 1 |
 | 4 Baseline aggregator | generates agent answers, runs a learning-rate pilot, then trains and runs the CMVA-GS aggregator (3 seeds) |
-| 5 G13 and G13-TL | teacher traces, filtering, training, test generation, label quality, generation cost and zero-shot CoT |
-| 6 Evaluation | prompted baselines, ROUGE and alignment scores, bootstrap intervals and a blind review sheet |
-| 7 Report tables and charts | statistics, LaTeX table rows, error analysis and figures from the saved results |
+| 5 G13 and G13-TL | teacher traces, filtering, training, test generation, label quality and zero-shot CoT |
+| 6 Evaluation | prompted baselines, ROUGE and alignment scores, generation cost and bootstrap intervals |
+| 7 Report tables and charts | statistics, JSON evidence, error analysis and figures from the saved results |
+
+### Runtime
+
+The whole run took about 62 hours on the author's M4 Pro. Your times will differ. These are the
+author's timings per section, without model downloads and MLX conversions:
+
+| Section | Hours | Main steps |
+|---|---:|---|
+| 1 Data | < 0.01 | |
+| 2 Reward models | 3.0 | training the five models: 2.9 |
+| 3 Moral agents | 1.6 | PPO: 1.3; Table 1: 0.3 |
+| 4 Baseline aggregator | 27.9 | agent answers: 1.2; learning-rate pilot: 0.6; fine-tuning, 3 seeds: 26.0 |
+| 5 G13 and G13-TL | 27.8 | teacher replies: 5.4; G13 fine-tuning, 3 seeds: 11.0; G13-TL fine-tuning, 3 seeds: 10.9 |
+| 6 Evaluation | 1.8 | Llama-2 baselines: 1.7 |
+| 7 Report tables and charts | not timed | no training or generation |
+| **Total** | **62** | |
+
+In the baseline fine-tuning row, one seed took 20 hours. The other two took about 3 hours each.
 
 ### Results
 
 - `reports/eval_cotv2/results.md` (and `results.json`): all systems, including G13-TL, which
   appears as the system `g13_v2`
-- `reports/eval/results.md`: all systems except G13-TL
 - `reports/data/data_card.md`, `reports/reward/reward_card.md`,
-  `reports/agents_v3/{table1,table1_stats,agents_card,fresh_care}.md`,
-  `reports/cot/` and `reports/cot_v2/` (`traces.md`, `label_quality.md`, `cost.json`): stage reports
-- `reports/eval/blind_review.csv`: an empty sheet for a human reviewer, with its key in
-  `outputs/eval/blind_review_key.json`
+  `reports/agents_v3/{table1,table1_stats,fresh_care}.md`,
+  `reports/cot/` and `reports/cot_v2/` (`traces.md`, `label_quality.md`): stage reports
 - `paper/evidence/` and `paper/figures/`: section 7 output
 
 ## Re-running after an interruption
@@ -119,8 +138,8 @@ to it:
 Many steps redo their work in full whenever they run, so resume from the cell that was
 interrupted rather than using Run All again. After a kernel restart, first run cells 0.1, 0.2 and
 0.4 onward up to the interrupted cell, skipping every cell that runs a step: the code cells of 1.9,
-2.8, 2.9, 3.11 (except its first), 4.8 to 4.11, 5.10 (except its first), 5.11 and 6.6, and the last
-cell of 6.7. Skip cell 0.3 too, since the configs are already on disk.
+2.8, 3.10 (except its first and last, which only define settings and a helper), 4.8 to 4.11,
+5.9 (except its first), 5.10 and 6.6. Skip cell 0.3 too, since the configs are already on disk.
 
 **Steps that skip or resume finished work:** PPO training per value (skipped when
 `summary.json` exists), agent export to MLX, the MLX conversions of the base and Llama-2 models
@@ -131,7 +150,7 @@ scores (cache key).
 
 **Steps that always run in full:** reward-model training (2.8), the learning-rate pilot (4.9),
 baseline training and inference (4.10, 4.11), and the G13/G13-TL filter, training, inference,
-label quality and cost steps (section 5). Re-running 2.8 retrains all five reward models. MPS
+label quality steps (section 5). Re-running 2.8 retrains all five reward models. MPS
 training is not bit-identical between runs, so this invalidates the cached scores and changes the
 G13/G13-TL filter targets. Agents that are already trained are not retrained against the new
 reward models.
@@ -139,17 +158,14 @@ reward models.
 Specific cases:
 
 - **Cell 0.3 (configs).** Running it again rewrites the aggregator configs with the default
-  `sft.lr` of 0.0001. If the pilot chose a different rate, 4.10 and the G13/G13-TL training in 5.10
-  and 5.11 then stop with an error. After a restart, either skip cell 0.3 or run the second cell of
+  `sft.lr` of 0.0001. If the pilot chose a different rate, 4.10 and the G13/G13-TL training in 5.9
+  and 5.10 then stop with an error. After a restart, either skip cell 0.3 or run the second cell of
   4.9 (which copies the pilot's learning rate into the configs) right after it.
-- **Cell 6.7 (blind review sheet).** Once `reports/eval/blind_review.csv` holds any judgement,
-  running 6.7 again raises `FileExistsError` on purpose, which stops Run All before section 7.
-  Skip cell 6.7 when re-running after the sheet has been filled in.
 - **Interrupted MLX conversion.** If the conversion of the Qwen2.5-1.5B base model or a Llama-2
   model is interrupted, `outputs/models/<name>` is left without `config.json`, and the next
   conversion fails because the folder already exists. Delete that partial
   `outputs/models/<name>` folder before running the cell again.
-- **Interrupted re-training.** If you re-run 4.10 (or the G13/G13-TL training in 5.10 or 5.11) and
+- **Interrupted re-training.** If you re-run 4.10 (or the G13/G13-TL training in 5.9 or 5.10) and
   it is interrupted after a seed had finished in an earlier run, that seed's old `run_record.json`
   stays while `best_adapter/` has already been overwritten. Inference would then use the partly
   trained adapter without a warning. Let the re-training finish before running inference, or
@@ -173,7 +189,7 @@ Specific cases:
     loyalty: true
   ```
 
-  Then run cell 0.3 again and continue from the PPO cell of 3.11. If section 4.9 has already run,
+  Then run cell 0.3 again and continue from the PPO cell of 3.10. If section 4.9 has already run,
   also run the second cell of 4.9 again (see above).
 
 ## References
